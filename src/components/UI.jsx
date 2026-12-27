@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { motion } from 'motion/react';
 import { Check } from 'lucide-react';
 import { Progress } from '@/components/ui/progress';
@@ -10,13 +10,11 @@ export function ProgressBar({ value = 0, color = 'var(--accent-pastel)', height 
   return <Progress value={value} color={color} height={height} />;
 }
 
-export function CheckBox({ checked, onClick, label, color }) {
+export const CheckBox = memo(function CheckBox({ checked, onClick, label, color }) {
   return (
-    <motion.button
+    <button
       type="button"
       onClick={onClick}
-      whileTap={{ scale: 0.82 }}
-      whileHover={{ scale: 1.08 }}
       aria-label={label || 'Toggle completion'}
       className={`check-btn ${checked ? 'checked' : ''}`}
       style={
@@ -24,24 +22,24 @@ export function CheckBox({ checked, onClick, label, color }) {
           ? {
               backgroundColor: color,
               borderColor: color,
-              boxShadow: `0 3px 10px color-mix(in srgb, ${color} 55%, transparent)`,
+              boxShadow: `0 2px 8px color-mix(in srgb, ${color} 50%, transparent)`,
             }
           : undefined
       }
     >
       {checked && (
         <motion.span
-          initial={{ scale: 0, rotate: -25 }}
-          animate={{ scale: 1, rotate: 0 }}
-          transition={{ type: 'spring', stiffness: 520, damping: 22 }}
+          initial={{ scale: 0 }}
+          animate={{ scale: 1 }}
+          transition={{ duration: 0.14, ease: 'easeOut' }}
           className="inline-flex"
         >
           <Check size={14} strokeWidth={3} />
         </motion.span>
       )}
-    </motion.button>
+    </button>
   );
-}
+});
 
 export function EmptyState({ icon: Icon, title, description, action, lottie }) {
   return (

@@ -12,7 +12,7 @@ const LEVEL_THRESHOLDS = [
   { level: 8, title: 'Elite Achiever', minXP: 3400 },
 ];
 
-export function computeXP(state) {
+export function computeXP(state, precomputedMetrics) {
   let xp = 0;
 
   // Completed timetable tasks (+10 XP each)
@@ -52,11 +52,9 @@ export function computeXP(state) {
   });
   xp += (state.aptitudeMocks || []).length * 60;
 
-  // Yoga active days
-  const metrics = getOverallMetrics(state);
+  // Yoga & English active days
+  const metrics = precomputedMetrics || getOverallMetrics(state);
   xp += metrics.yogaSessions * 30;
-
-  // English active days, vocab, journal
   xp += metrics.englishSessions * 30;
   xp += (state.vocabWords || []).length * 10;
   xp += (state.englishJournal || []).length * 20;
@@ -111,9 +109,9 @@ export function getLevelInfo(totalXP) {
   };
 }
 
-export function getBadges(state) {
-  const metrics = getOverallMetrics(state);
-  const xpData = computeXP(state);
+export function getBadges(state, precomputedMetrics, precomputedXpData) {
+  const metrics = precomputedMetrics || getOverallMetrics(state);
+  const xpData = precomputedXpData || computeXP(state, metrics);
 
   const hasPerfectHabitDay =
     (state.habits || []).length > 0 &&
@@ -327,12 +325,12 @@ export const STREAK_REWARDS = [
   { days: 30, label: 'January Legend', reward: 'MY 2027 Crown', color: 'pink' },
 ];
 
-export function getGamificationSummary(state, activeDate) {
-  const xpData = computeXP(state);
+export function getGamificationSummary(state, activeDate, precomputedMetrics) {
+  const metrics = precomputedMetrics || getOverallMetrics(state);
+  const xpData = computeXP(state, metrics);
   const levelInfo = getLevelInfo(xpData.totalXP);
-  const badges = getBadges(state);
+  const badges = getBadges(state, metrics, xpData);
   const missions = getDailyMissions(state, activeDate);
-  const metrics = getOverallMetrics(state);
 
   return {
     ...xpData,

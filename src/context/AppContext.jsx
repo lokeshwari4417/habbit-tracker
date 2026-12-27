@@ -1,9 +1,21 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { DEFAULT_FOCUS_SETTINGS, INITIAL_STATE, STORAGE_KEY } from '../data/defaults';
 import { getDefaultActiveDate, formatRangeDisplay } from '../utils/dateUtils';
 import { fireCelebrationConfetti, fireGrandCelebration } from '../utils/confetti';
+import { getOverallMetrics } from '../utils/statsUtils';
+import { getGamificationSummary } from '../utils/gamificationUtils';
 
 const AppContext = createContext(null);
+const NavContext = createContext(null);
+const ToastContext = createContext(null);
 
 function loadState() {
   try {
@@ -29,22 +41,50 @@ export function AppProvider({ children }) {
   const [activeDate, setActiveDate] = useState(getDefaultActiveDate);
   const [activeTab, setActiveTab] = useState('dashboard');
   const [toast, setToast] = useState(null);
+  const toastTimerRef = useRef(null);
+  const latestStateRef = useRef(state);
+  latestStateRef.current = state;
+
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToast(null);
+  }, []);
 
   const showToast = useCallback((message, sub = '', type = 'celebration') => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     const id = Date.now() + Math.random();
     setToast({ id, message, sub, type });
-    setTimeout(() => {
+    toastTimerRef.current = setTimeout(() => {
       setToast((prev) => (prev && prev.id === id ? null : prev));
     }, 3600);
   }, []);
 
+  // Debounced localStorage persistence + flush on page unload so rapid clicks stay silky
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch (err) {
-      console.error('Failed to persist state:', err);
-    }
+    const timer = setTimeout(() => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {
+        console.error('Failed to persist state:', err);
+      }
+    }, 120);
+    return () => clearTimeout(timer);
   }, [state]);
+
+  useEffect(() => {
+    const flush = () => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(latestStateRef.current));
+      } catch {
+        // ignore quota errors during unload
+      }
+    };
+    window.addEventListener('beforeunload', flush);
+    return () => {
+      window.removeEventListener('beforeunload', flush);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', state.theme || 'light');
@@ -55,27 +95,39 @@ export function AppProvider({ children }) {
   }, [state.accent]);
 
   useEffect(() => {
-    const sysReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    document.documentElement.setAttribute(
-      'data-reduced-motion',
-      state.reducedMotion || sysReduced ? 'true' : 'false'
-    );
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const apply = () => {
+      document.documentElement.setAttribute(
+        'data-reduced-motion',
+        state.reducedMotion || mq?.matches ? 'true' : 'false'
+      );
+    };
+    apply();
+    mq?.addEventListener?.('change', apply);
+    return () => mq?.removeEventListener?.('change', apply);
   }, [state.reducedMotion]);
 
-  const toggleTheme = () => {
+  // Precompute metrics & gamification once per state/date change
+  const overallMetrics = useMemo(() => getOverallMetrics(state), [state]);
+  const gamificationSummary = useMemo(
+    () => getGamificationSummary(state, activeDate, overallMetrics),
+    [state, activeDate, overallMetrics]
+  );
+
+  const toggleTheme = useCallback(() => {
     setState((prev) => ({
       ...prev,
       theme: prev.theme === 'dark' ? 'light' : 'dark',
     }));
-  };
+  }, []);
 
-  const setAccent = (accent) => {
+  const setAccent = useCallback((accent) => {
     setState((prev) => ({ ...prev, accent }));
-  };
+  }, []);
 
-  const setReducedMotion = (reducedMotion) => {
+  const setReducedMotion = useCallback((reducedMotion) => {
     setState((prev) => ({ ...prev, reducedMotion: Boolean(reducedMotion) }));
-  };
+  }, []);
 
   // --- Timetable Actions ---
   const ensureDayTasks = (prev, dateStr) => {
@@ -83,27 +135,30 @@ export function AppProvider({ children }) {
     return prev.defaultTimetable.map((t) => ({ ...t, completed: false }));
   };
 
-  const toggleTaskComplete = (dateStr, taskId) => {
-    setState((prev) => {
-      const currentTasks = ensureDayTasks(prev, dateStr);
-      const target = currentTasks.find((t) => t.id === taskId);
-      const tasks = currentTasks.map((t) =>
-        t.id === taskId ? { ...t, completed: !t.completed } : t
-      );
-      if (target && !target.completed && tasks.every((t) => t.completed)) {
-        setTimeout(() => {
-          fireGrandCelebration();
-          showToast('All timetable tasks completed!', 'Amazing consistency today (+10 XP)');
-        }, 60);
-      }
-      return {
-        ...prev,
-        timetableByDate: { ...prev.timetableByDate, [dateStr]: tasks },
-      };
-    });
-  };
+  const toggleTaskComplete = useCallback(
+    (dateStr, taskId) => {
+      setState((prev) => {
+        const currentTasks = ensureDayTasks(prev, dateStr);
+        const target = currentTasks.find((t) => t.id === taskId);
+        const tasks = currentTasks.map((t) =>
+          t.id === taskId ? { ...t, completed: !t.completed } : t
+        );
+        if (target && !target.completed && tasks.every((t) => t.completed)) {
+          setTimeout(() => {
+            fireGrandCelebration();
+            showToast('All timetable tasks completed!', 'Amazing consistency today (+10 XP)');
+          }, 60);
+        }
+        return {
+          ...prev,
+          timetableByDate: { ...prev.timetableByDate, [dateStr]: tasks },
+        };
+      });
+    },
+    [showToast]
+  );
 
-  const addTaskToDate = (dateStr, { startTime, endTime, title, category }) => {
+  const addTaskToDate = useCallback((dateStr, { startTime, endTime, title, category }) => {
     setState((prev) => {
       const tasks = ensureDayTasks(prev, dateStr);
       const newTask = {
@@ -123,9 +178,9 @@ export function AppProvider({ children }) {
         timetableByDate: { ...prev.timetableByDate, [dateStr]: updated },
       };
     });
-  };
+  }, []);
 
-  const updateTaskOnDate = (dateStr, taskId, updates) => {
+  const updateTaskOnDate = useCallback((dateStr, taskId, updates) => {
     setState((prev) => {
       const tasks = ensureDayTasks(prev, dateStr)
         .map((t) => {
@@ -144,9 +199,9 @@ export function AppProvider({ children }) {
         timetableByDate: { ...prev.timetableByDate, [dateStr]: tasks },
       };
     });
-  };
+  }, []);
 
-  const deleteTaskFromDate = (dateStr, taskId) => {
+  const deleteTaskFromDate = useCallback((dateStr, taskId) => {
     setState((prev) => {
       const tasks = ensureDayTasks(prev, dateStr).filter((t) => t.id !== taskId);
       return {
@@ -154,9 +209,9 @@ export function AppProvider({ children }) {
         timetableByDate: { ...prev.timetableByDate, [dateStr]: tasks },
       };
     });
-  };
+  }, []);
 
-  const updateDefaultTimetable = (newDefaultList) => {
+  const updateDefaultTimetable = useCallback((newDefaultList) => {
     const sorted = [...newDefaultList].sort((a, b) =>
       a.startTime.localeCompare(b.startTime)
     );
@@ -164,227 +219,262 @@ export function AppProvider({ children }) {
       ...prev,
       defaultTimetable: sorted,
     }));
-  };
+  }, []);
 
   // --- DSA Actions ---
-  const addDsaProblem = (problem) => {
-    setState((prev) => {
-      const nextProblems = [{ id: `dsa-${Date.now()}`, ...problem }, ...prev.dsaProblems];
-      const isSolvedNow = problem.status === 'Solved' || problem.status === 'Revised';
-      if (isSolvedNow) {
-        const solvedToday = nextProblems.filter(
-          (p) => p.dateSolved === problem.dateSolved && (p.status === 'Solved' || p.status === 'Revised')
-        ).length;
-        if (solvedToday === Number(prev.targets.leetcodeDaily)) {
-          setTimeout(() => {
-            fireGrandCelebration();
-            showToast('Daily DSA Target Reached!', `${solvedToday} problems solved today!`);
-          }, 80);
-        } else {
+  const addDsaProblem = useCallback(
+    (problem) => {
+      setState((prev) => {
+        const nextProblems = [{ id: `dsa-${Date.now()}`, ...problem }, ...prev.dsaProblems];
+        const isSolvedNow = problem.status === 'Solved' || problem.status === 'Revised';
+        if (isSolvedNow) {
+          const solvedToday = nextProblems.filter(
+            (p) =>
+              p.dateSolved === problem.dateSolved &&
+              (p.status === 'Solved' || p.status === 'Revised')
+          ).length;
+          if (solvedToday === Number(prev.targets.leetcodeDaily)) {
+            setTimeout(() => {
+              fireGrandCelebration();
+              showToast('Daily DSA Target Reached!', `${solvedToday} problems solved today!`);
+            }, 80);
+          } else {
+            setTimeout(() => {
+              fireCelebrationConfetti({ particleCount: 45 });
+              showToast('Problem logged!', `+${problem.status === 'Revised' ? 75 : 50} XP earned`);
+            }, 80);
+          }
+        }
+        return { ...prev, dsaProblems: nextProblems };
+      });
+    },
+    [showToast]
+  );
+
+  const updateDsaProblem = useCallback(
+    (id, updates) => {
+      setState((prev) => {
+        const old = prev.dsaProblems.find((p) => p.id === id);
+        const nextProblems = prev.dsaProblems.map((p) =>
+          p.id === id ? { ...p, ...updates } : p
+        );
+        if (
+          old &&
+          old.status !== updates.status &&
+          (updates.status === 'Solved' || updates.status === 'Revised')
+        ) {
           setTimeout(() => {
             fireCelebrationConfetti({ particleCount: 45 });
-            showToast('Problem logged!', `+${problem.status === 'Revised' ? 75 : 50} XP earned`);
+            showToast(`Marked as ${updates.status}!`, 'Keep up the DSA momentum');
           }, 80);
         }
-      }
-      return { ...prev, dsaProblems: nextProblems };
-    });
-  };
+        return { ...prev, dsaProblems: nextProblems };
+      });
+    },
+    [showToast]
+  );
 
-  const updateDsaProblem = (id, updates) => {
-    setState((prev) => {
-      const old = prev.dsaProblems.find((p) => p.id === id);
-      const nextProblems = prev.dsaProblems.map((p) =>
-        p.id === id ? { ...p, ...updates } : p
-      );
-      if (
-        old &&
-        old.status !== updates.status &&
-        (updates.status === 'Solved' || updates.status === 'Revised')
-      ) {
-        setTimeout(() => {
-          fireCelebrationConfetti({ particleCount: 45 });
-          showToast(`Marked as ${updates.status}!`, 'Keep up the DSA momentum');
-        }, 80);
-      }
-      return { ...prev, dsaProblems: nextProblems };
-    });
-  };
-
-  const deleteDsaProblem = (id) => {
+  const deleteDsaProblem = useCallback((id) => {
     setState((prev) => ({
       ...prev,
       dsaProblems: prev.dsaProblems.filter((p) => p.id !== id),
     }));
-  };
+  }, []);
 
   // --- Aptitude Actions ---
-  const addAptitudeLog = (log) => {
-    setState((prev) => ({
-      ...prev,
-      aptitudeLogs: [{ id: `apt-${Date.now()}`, ...log }, ...prev.aptitudeLogs],
-    }));
-    showToast('Aptitude practice saved!', `${log.correct}/${log.totalQuestions} correct`);
-  };
+  const addAptitudeLog = useCallback(
+    (log) => {
+      setState((prev) => ({
+        ...prev,
+        aptitudeLogs: [{ id: `apt-${Date.now()}`, ...log }, ...prev.aptitudeLogs],
+      }));
+      showToast('Aptitude practice saved!', `${log.correct}/${log.totalQuestions} correct`);
+    },
+    [showToast]
+  );
 
-  const deleteAptitudeLog = (id) => {
+  const deleteAptitudeLog = useCallback((id) => {
     setState((prev) => ({
       ...prev,
       aptitudeLogs: prev.aptitudeLogs.filter((l) => l.id !== id),
     }));
-  };
+  }, []);
 
-  const addAptitudeMock = (mock) => {
-    setState((prev) => ({
-      ...prev,
-      aptitudeMocks: [{ id: `mock-${Date.now()}`, ...mock }, ...prev.aptitudeMocks],
-    }));
-    fireCelebrationConfetti({ particleCount: 55 });
-    showToast('Mock test recorded!', '+60 XP earned');
-  };
+  const addAptitudeMock = useCallback(
+    (mock) => {
+      setState((prev) => ({
+        ...prev,
+        aptitudeMocks: [{ id: `mock-${Date.now()}`, ...mock }, ...prev.aptitudeMocks],
+      }));
+      fireCelebrationConfetti({ particleCount: 55 });
+      showToast('Mock test recorded!', '+60 XP earned');
+    },
+    [showToast]
+  );
 
-  const deleteAptitudeMock = (id) => {
+  const deleteAptitudeMock = useCallback((id) => {
     setState((prev) => ({
       ...prev,
       aptitudeMocks: prev.aptitudeMocks.filter((m) => m.id !== id),
     }));
-  };
+  }, []);
 
-  const setAptitudeTopicNote = (topic, note) => {
+  const setAptitudeTopicNote = useCallback((topic, note) => {
     setState((prev) => ({
       ...prev,
       aptitudeTopicNotes: { ...prev.aptitudeTopicNotes, [topic]: note },
     }));
-  };
+  }, []);
 
   // --- Yoga Actions ---
-  const updateYogaLog = (dateStr, updates) => {
-    setState((prev) => {
-      const existing = prev.yogaLogs[dateStr] || {
-        activities: { surya: false, stretching: false, poses: false, meditation: false },
-        actualMinutes: 0,
-        notes: '',
-      };
-      const nextActivities = {
-        ...existing.activities,
-        ...(updates.activities || {}),
-      };
-      const wasAllDone = Object.values(existing.activities).every(Boolean);
-      const isNowAllDone = Object.values(nextActivities).every(Boolean);
-      if (!wasAllDone && isNowAllDone) {
-        setTimeout(() => {
-          fireCelebrationConfetti({ particleCount: 65, colors: ['#9EC5AB', '#C3B1E1', '#F7C59F'] });
-          showToast('Daily Yoga complete!', 'Peaceful mind, strong body (+30 XP)');
-        }, 60);
-      }
-      return {
-        ...prev,
-        yogaLogs: {
-          ...prev.yogaLogs,
-          [dateStr]: {
-            ...existing,
-            ...updates,
-            activities: nextActivities,
+  const updateYogaLog = useCallback(
+    (dateStr, updates) => {
+      setState((prev) => {
+        const existing = prev.yogaLogs[dateStr] || {
+          activities: { surya: false, stretching: false, poses: false, meditation: false },
+          actualMinutes: 0,
+          notes: '',
+        };
+        const nextActivities = {
+          ...existing.activities,
+          ...(updates.activities || {}),
+        };
+        const wasAllDone = Object.values(existing.activities).every(Boolean);
+        const isNowAllDone = Object.values(nextActivities).every(Boolean);
+        if (!wasAllDone && isNowAllDone) {
+          setTimeout(() => {
+            fireCelebrationConfetti({
+              particleCount: 65,
+              colors: ['#9EC5AB', '#C3B1E1', '#F7C59F'],
+            });
+            showToast('Daily Yoga complete!', 'Peaceful mind, strong body (+30 XP)');
+          }, 60);
+        }
+        return {
+          ...prev,
+          yogaLogs: {
+            ...prev.yogaLogs,
+            [dateStr]: {
+              ...existing,
+              ...updates,
+              activities: nextActivities,
+            },
           },
-        },
-      };
-    });
-  };
+        };
+      });
+    },
+    [showToast]
+  );
 
   // --- English Actions ---
-  const updateEnglishLog = (dateStr, updates) => {
-    setState((prev) => {
-      const existing = prev.englishLogs[dateStr] || {
-        activities: { grammar: false, vocabulary: false, reading: false, speaking: false },
-        actualMinutes: 0,
-        grammarTopic: '',
-        speakingTopic: '',
-        confidence: 3,
-      };
-      const nextActivities = {
-        ...existing.activities,
-        ...(updates.activities || {}),
-      };
-      const wasAllDone = Object.values(existing.activities).every(Boolean);
-      const isNowAllDone = Object.values(nextActivities).every(Boolean);
-      if (!wasAllDone && isNowAllDone) {
-        setTimeout(() => {
-          fireCelebrationConfetti({ particleCount: 65, colors: ['#F7C59F', '#F4A9B8', '#EED68A'] });
-          showToast('Daily English practice complete!', 'Fluency grows every day (+30 XP)');
-        }, 60);
-      }
-      return {
-        ...prev,
-        englishLogs: {
-          ...prev.englishLogs,
-          [dateStr]: {
-            ...existing,
-            ...updates,
-            activities: nextActivities,
+  const updateEnglishLog = useCallback(
+    (dateStr, updates) => {
+      setState((prev) => {
+        const existing = prev.englishLogs[dateStr] || {
+          activities: { grammar: false, vocabulary: false, reading: false, speaking: false },
+          actualMinutes: 0,
+          grammarTopic: '',
+          speakingTopic: '',
+          confidence: 3,
+        };
+        const nextActivities = {
+          ...existing.activities,
+          ...(updates.activities || {}),
+        };
+        const wasAllDone = Object.values(existing.activities).every(Boolean);
+        const isNowAllDone = Object.values(nextActivities).every(Boolean);
+        if (!wasAllDone && isNowAllDone) {
+          setTimeout(() => {
+            fireCelebrationConfetti({
+              particleCount: 65,
+              colors: ['#F7C59F', '#F4A9B8', '#EED68A'],
+            });
+            showToast('Daily English practice complete!', 'Fluency grows every day (+30 XP)');
+          }, 60);
+        }
+        return {
+          ...prev,
+          englishLogs: {
+            ...prev.englishLogs,
+            [dateStr]: {
+              ...existing,
+              ...updates,
+              activities: nextActivities,
+            },
           },
-        },
-      };
-    });
-  };
+        };
+      });
+    },
+    [showToast]
+  );
 
-  const addVocabWord = (entry) => {
-    setState((prev) => ({
-      ...prev,
-      vocabWords: [{ id: `voc-${Date.now()}`, ...entry }, ...prev.vocabWords],
-    }));
-    showToast('Vocabulary saved!', '+10 XP earned');
-  };
+  const addVocabWord = useCallback(
+    (entry) => {
+      setState((prev) => ({
+        ...prev,
+        vocabWords: [{ id: `voc-${Date.now()}`, ...entry }, ...prev.vocabWords],
+      }));
+      showToast('Vocabulary saved!', '+10 XP earned');
+    },
+    [showToast]
+  );
 
-  const deleteVocabWord = (id) => {
+  const deleteVocabWord = useCallback((id) => {
     setState((prev) => ({
       ...prev,
       vocabWords: prev.vocabWords.filter((w) => w.id !== id),
     }));
-  };
+  }, []);
 
-  const addJournalEntry = (entry) => {
-    setState((prev) => ({
-      ...prev,
-      englishJournal: [{ id: `jrn-${Date.now()}`, ...entry }, ...prev.englishJournal],
-    }));
-    showToast('Journal entry saved!', '+20 XP earned');
-  };
+  const addJournalEntry = useCallback(
+    (entry) => {
+      setState((prev) => ({
+        ...prev,
+        englishJournal: [{ id: `jrn-${Date.now()}`, ...entry }, ...prev.englishJournal],
+      }));
+      showToast('Journal entry saved!', '+20 XP earned');
+    },
+    [showToast]
+  );
 
-  const deleteJournalEntry = (id) => {
+  const deleteJournalEntry = useCallback((id) => {
     setState((prev) => ({
       ...prev,
       englishJournal: prev.englishJournal.filter((j) => j.id !== id),
     }));
-  };
+  }, []);
 
   // --- Habit Actions ---
-  const toggleHabitCompletion = (dateStr, habitId) => {
-    setState((prev) => {
-      const dayMap = prev.habitCompletions[dateStr] || {};
-      const nextVal = !dayMap[habitId];
-      const nextDayMap = { ...dayMap, [habitId]: nextVal };
+  const toggleHabitCompletion = useCallback(
+    (dateStr, habitId) => {
+      setState((prev) => {
+        const dayMap = prev.habitCompletions[dateStr] || {};
+        const nextVal = !dayMap[habitId];
+        const nextDayMap = { ...dayMap, [habitId]: nextVal };
 
-      if (nextVal && prev.habits.length > 0) {
-        const allDone = prev.habits.every((h) => nextDayMap[h.id]);
-        if (allDone) {
-          setTimeout(() => {
-            fireGrandCelebration();
-            showToast('All Daily Habits Completed!', `You crushed ${dateStr}! Keep the flame alive.`);
-          }, 60);
+        if (nextVal && prev.habits.length > 0) {
+          const allDone = prev.habits.every((h) => nextDayMap[h.id]);
+          if (allDone) {
+            setTimeout(() => {
+              fireGrandCelebration();
+              showToast('All Daily Habits Completed!', `You crushed ${dateStr}! Keep the flame alive.`);
+            }, 60);
+          }
         }
-      }
 
-      return {
-        ...prev,
-        habitCompletions: {
-          ...prev.habitCompletions,
-          [dateStr]: nextDayMap,
-        },
-      };
-    });
-  };
+        return {
+          ...prev,
+          habitCompletions: {
+            ...prev.habitCompletions,
+            [dateStr]: nextDayMap,
+          },
+        };
+      });
+    },
+    [showToast]
+  );
 
-  const addHabit = (name, color) => {
+  const addHabit = useCallback((name, color) => {
     setState((prev) => ({
       ...prev,
       habits: [
@@ -392,58 +482,61 @@ export function AppProvider({ children }) {
         { id: `hab-${Date.now()}`, name: name.trim(), color: color || 'pink' },
       ],
     }));
-  };
+  }, []);
 
-  const updateHabit = (id, updates) => {
+  const updateHabit = useCallback((id, updates) => {
     setState((prev) => ({
       ...prev,
       habits: prev.habits.map((h) => (h.id === id ? { ...h, ...updates } : h)),
     }));
-  };
+  }, []);
 
-  const deleteHabit = (id) => {
+  const deleteHabit = useCallback((id) => {
     setState((prev) => ({
       ...prev,
       habits: prev.habits.filter((h) => h.id !== id),
     }));
-  };
+  }, []);
 
   // --- Focus / Pomodoro Actions ---
-  const addFocusSession = (session) => {
-    setState((prev) => ({
-      ...prev,
-      focusSessions: [
-        { id: `foc-${Date.now()}`, ...session },
-        ...(prev.focusSessions || []),
-      ],
-    }));
-    fireGrandCelebration();
-    showToast('Focus session complete!', `+40 XP · ${session.durationMinutes} min deep work logged`);
-  };
+  const addFocusSession = useCallback(
+    (session) => {
+      setState((prev) => ({
+        ...prev,
+        focusSessions: [
+          { id: `foc-${Date.now()}`, ...session },
+          ...(prev.focusSessions || []),
+        ],
+      }));
+      fireGrandCelebration();
+      showToast('Focus session complete!', `+40 XP · ${session.durationMinutes} min deep work logged`);
+    },
+    [showToast]
+  );
 
-  const updateFocusSettings = (settings) => {
+  const updateFocusSettings = useCallback((settings) => {
     setState((prev) => ({
       ...prev,
       focusSettings: { ...prev.focusSettings, ...settings },
     }));
-  };
+  }, []);
 
-  const deleteFocusSession = (id) => {
+  const deleteFocusSession = useCallback((id) => {
     setState((prev) => ({
       ...prev,
       focusSessions: (prev.focusSessions || []).filter((f) => f.id !== id),
     }));
-  };
+  }, []);
 
   // --- Settings / Backup ---
-  const updateTargets = (newTargets) => {
+  const updateTargets = useCallback((newTargets) => {
     setState((prev) => ({
       ...prev,
       targets: { ...prev.targets, ...newTargets },
     }));
-  };
+  }, []);
 
-  const importState = (importedData) => {
+  const importState = useCallback((importedData) => {
     if (!importedData || typeof importedData !== 'object') {
       throw new Error('Invalid JSON backup structure');
     }
@@ -461,59 +554,117 @@ export function AppProvider({ children }) {
       accent: importedData.accent || 'pink',
       reducedMotion: Boolean(importedData.reducedMotion),
     });
-  };
+  }, []);
 
-  const resetAllData = () => {
+  const resetAllData = useCallback(() => {
     localStorage.removeItem(STORAGE_KEY);
     setState(INITIAL_STATE);
-  };
+  }, []);
+
+  const navValue = useMemo(
+    () => ({ activeTab, setActiveTab, activeDate, setActiveDate }),
+    [activeTab, activeDate]
+  );
+
+  const toastValue = useMemo(
+    () => ({ toast, showToast, dismissToast }),
+    [toast, showToast, dismissToast]
+  );
+
+  const appValue = useMemo(
+    () => ({
+      state,
+      overallMetrics,
+      gamificationSummary,
+      activeDate,
+      setActiveDate,
+      activeTab,
+      setActiveTab,
+      toast,
+      dismissToast,
+      showToast,
+      toggleTheme,
+      setAccent,
+      setReducedMotion,
+      toggleTaskComplete,
+      addTaskToDate,
+      updateTaskOnDate,
+      deleteTaskFromDate,
+      updateDefaultTimetable,
+      addDsaProblem,
+      updateDsaProblem,
+      deleteDsaProblem,
+      addAptitudeLog,
+      deleteAptitudeLog,
+      addAptitudeMock,
+      deleteAptitudeMock,
+      setAptitudeTopicNote,
+      updateYogaLog,
+      updateEnglishLog,
+      addVocabWord,
+      deleteVocabWord,
+      addJournalEntry,
+      deleteJournalEntry,
+      toggleHabitCompletion,
+      addHabit,
+      updateHabit,
+      deleteHabit,
+      addFocusSession,
+      updateFocusSettings,
+      deleteFocusSession,
+      updateTargets,
+      importState,
+      resetAllData,
+    }),
+    [
+      state,
+      overallMetrics,
+      gamificationSummary,
+      activeDate,
+      activeTab,
+      toast,
+      dismissToast,
+      showToast,
+      toggleTheme,
+      setAccent,
+      setReducedMotion,
+      toggleTaskComplete,
+      addTaskToDate,
+      updateTaskOnDate,
+      deleteTaskFromDate,
+      updateDefaultTimetable,
+      addDsaProblem,
+      updateDsaProblem,
+      deleteDsaProblem,
+      addAptitudeLog,
+      deleteAptitudeLog,
+      addAptitudeMock,
+      deleteAptitudeMock,
+      setAptitudeTopicNote,
+      updateYogaLog,
+      updateEnglishLog,
+      addVocabWord,
+      deleteVocabWord,
+      addJournalEntry,
+      deleteJournalEntry,
+      toggleHabitCompletion,
+      addHabit,
+      updateHabit,
+      deleteHabit,
+      addFocusSession,
+      updateFocusSettings,
+      deleteFocusSession,
+      updateTargets,
+      importState,
+      resetAllData,
+    ]
+  );
 
   return (
-    <AppContext.Provider
-      value={{
-        state,
-        activeDate,
-        setActiveDate,
-        activeTab,
-        setActiveTab,
-        toast,
-        dismissToast: () => setToast(null),
-        showToast,
-        toggleTheme,
-        setAccent,
-        setReducedMotion,
-        toggleTaskComplete,
-        addTaskToDate,
-        updateTaskOnDate,
-        deleteTaskFromDate,
-        updateDefaultTimetable,
-        addDsaProblem,
-        updateDsaProblem,
-        deleteDsaProblem,
-        addAptitudeLog,
-        deleteAptitudeLog,
-        addAptitudeMock,
-        deleteAptitudeMock,
-        setAptitudeTopicNote,
-        updateYogaLog,
-        updateEnglishLog,
-        addVocabWord,
-        deleteVocabWord,
-        addJournalEntry,
-        deleteJournalEntry,
-        toggleHabitCompletion,
-        addHabit,
-        updateHabit,
-        deleteHabit,
-        addFocusSession,
-        updateFocusSettings,
-        deleteFocusSession,
-        updateTargets,
-        importState,
-        resetAllData,
-      }}
-    >
-      {children}
+    <AppContext.Provider value={appValue}>
+      <NavContext.Provider value={navValue}>
+        <ToastContext.Provider value={toastValue}>{children}</ToastContext.Provider>
+      </NavContext.Provider>
     </AppContext.Provider>
   );
 }
@@ -521,5 +672,17 @@ export function AppProvider({ children }) {
 export function useApp() {
   const ctx = useContext(AppContext);
   if (!ctx) throw new Error('useApp must be used inside AppProvider');
+  return ctx;
+}
+
+export function useNav() {
+  const ctx = useContext(NavContext);
+  if (!ctx) throw new Error('useNav must be used inside AppProvider');
+  return ctx;
+}
+
+export function useToast() {
+  const ctx = useContext(ToastContext);
+  if (!ctx) throw new Error('useToast must be used inside AppProvider');
   return ctx;
 }

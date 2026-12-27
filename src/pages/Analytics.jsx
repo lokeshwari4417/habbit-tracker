@@ -21,7 +21,6 @@ import { JAN_2027_DAYS, formatReadableDate, getDayNumber } from '@/utils/dateUti
 import {
   getDailyHabitCompletionPct,
   getDailyTaskCompletionPct,
-  getOverallMetrics,
 } from '@/utils/statsUtils';
 import { EmptyState, ProgressBar } from '@/components/UI';
 import { AnimatedCounter, LottieBadge, ProgressRing } from '@/components/MotionPrimitives';
@@ -36,8 +35,7 @@ const TOOLTIP_STYLE = {
 };
 
 export default function Analytics() {
-  const { state } = useApp();
-  const metrics = getOverallMetrics(state);
+  const { state, overallMetrics: metrics } = useApp();
 
   const dailyData = JAN_2027_DAYS.map((d) => {
     const taskPct = getDailyTaskCompletionPct(state, d);
@@ -207,7 +205,7 @@ export default function Analytics() {
                 stroke="#E589A0"
                 strokeWidth={2.5}
                 fill="url(#taskGrad)"
-                animationDuration={850}
+                animationDuration={350}
               />
               <Area
                 type="monotone"
@@ -216,7 +214,7 @@ export default function Analytics() {
                 stroke="#A78FD4"
                 strokeWidth={2.5}
                 fill="url(#habitGrad)"
-                animationDuration={950}
+                animationDuration={380}
               />
             </AreaChart>
           </ResponsiveContainer>
@@ -238,9 +236,9 @@ export default function Analytics() {
                 <YAxis domain={[0, 100]} tick={{ fill: 'var(--text-muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
                 <Tooltip contentStyle={TOOLTIP_STYLE} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="Tasks" fill="#F4A9B8" radius={[6, 6, 2, 2]} animationDuration={750} />
-                <Bar dataKey="Habits" fill="#C3B1E1" radius={[6, 6, 2, 2]} animationDuration={850} />
-                <Bar dataKey="Overall" fill="#9EC5AB" radius={[6, 6, 2, 2]} animationDuration={950} />
+                <Bar dataKey="Tasks" fill="#F4A9B8" radius={[6, 6, 2, 2]} animationDuration={320} />
+                <Bar dataKey="Habits" fill="#C3B1E1" radius={[6, 6, 2, 2]} animationDuration={350} />
+                <Bar dataKey="Overall" fill="#9EC5AB" radius={[6, 6, 2, 2]} animationDuration={380} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -261,7 +259,7 @@ export default function Analytics() {
                   contentStyle={TOOLTIP_STYLE}
                   formatter={(v, _n, item) => [`${v}%`, item.payload.fullName]}
                 />
-                <Bar dataKey="pct" radius={[8, 8, 3, 3]} animationDuration={800}>
+                <Bar dataKey="pct" radius={[8, 8, 3, 3]} animationDuration={350}>
                   {habitData.map((entry, idx) => (
                     <Cell key={idx} fill={entry.color} />
                   ))}
@@ -299,7 +297,7 @@ export default function Analytics() {
                     outerRadius={82}
                     paddingAngle={4}
                     dataKey="value"
-                    animationDuration={850}
+                    animationDuration={350}
                   >
                     {diffPieData.map((entry, i) => (
                       <Cell key={i} fill={entry.color} />

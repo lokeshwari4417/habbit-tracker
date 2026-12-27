@@ -2,7 +2,7 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { Trophy, Lock, Sparkles, Target, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
-import { getGamificationSummary, STREAK_REWARDS } from '@/utils/gamificationUtils';
+import { STREAK_REWARDS } from '@/utils/gamificationUtils';
 import {
   AnimatedCounter,
   FloatingDecor,
@@ -21,8 +21,7 @@ const COLOR_MAP = {
 };
 
 export default function Gamification() {
-  const { state, activeDate, setActiveTab } = useApp();
-  const summary = getGamificationSummary(state, activeDate);
+  const { gamificationSummary: summary, activeDate, setActiveTab } = useApp();
   const { levelInfo, badges, missions } = summary;
 
   return (

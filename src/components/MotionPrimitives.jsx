@@ -2,26 +2,26 @@ import React, { memo, useEffect, useRef } from 'react';
 import { AnimatePresence, animate, motion, useMotionValue } from 'motion/react';
 import { Lottie } from 'lottie-react';
 import { Sparkles, X } from 'lucide-react';
-import { useApp } from '@/context/AppContext';
+import { useApp, useToast } from '@/context/AppContext';
 
 export const STAGGER_CONTAINER = {
   hidden: { opacity: 0 },
   visible: {
     opacity: 1,
     transition: {
-      staggerChildren: 0.055,
-      delayChildren: 0.04,
+      staggerChildren: 0.03,
+      delayChildren: 0,
     },
   },
 };
 
 export const STAGGER_ITEM = {
-  hidden: { opacity: 0, y: 14 },
+  hidden: { opacity: 0, y: 8 },
   visible: {
     opacity: 1,
     y: 0,
     transition: {
-      duration: 0.42,
+      duration: 0.2,
       ease: [0.22, 1, 0.36, 1],
     },
   },
@@ -155,7 +155,7 @@ export const LottieBadge = memo(function LottieBadge({
 });
 
 export function ToastBanner() {
-  const { toast, dismissToast } = useApp();
+  const { toast, dismissToast } = useToast();
 
   return (
     <AnimatePresence>
@@ -198,16 +198,16 @@ export const FloatingDecor = memo(function FloatingDecor() {
       aria-hidden="true"
     >
       <div
-        className="animate-float-slow absolute -right-8 -top-8 h-36 w-36 rounded-full opacity-40 blur-2xl"
-        style={{ background: 'var(--pink)' }}
+        className="absolute -right-10 -top-10 h-56 w-56 rounded-full opacity-45"
+        style={{ background: 'radial-gradient(circle, var(--pink) 0%, transparent 70%)' }}
       />
       <div
-        className="animate-float-alt absolute bottom-2 left-1/3 h-24 w-24 rounded-full opacity-35 blur-2xl"
-        style={{ background: 'var(--lavender)' }}
+        className="absolute -bottom-8 left-1/3 h-48 w-48 rounded-full opacity-35"
+        style={{ background: 'radial-gradient(circle, var(--lavender) 0%, transparent 70%)' }}
       />
       <div
-        className="animate-float-slow absolute right-1/4 top-1/2 h-16 w-16 rounded-full opacity-30 blur-xl"
-        style={{ background: 'var(--butter)' }}
+        className="absolute right-1/4 top-1/2 h-36 w-36 rounded-full opacity-30"
+        style={{ background: 'radial-gradient(circle, var(--butter) 0%, transparent 70%)' }}
       />
     </div>
   );

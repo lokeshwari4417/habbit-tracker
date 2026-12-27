@@ -1,19 +1,42 @@
-import React from 'react';
-import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import React, { Suspense, lazy } from 'react';
+import { MotionConfig, motion } from 'motion/react';
 import { AppProvider, useApp } from './context/AppContext';
 import Layout from './components/Layout';
 import Dashboard from './pages/Dashboard';
-import Timetable from './pages/Timetable';
-import FocusMode from './pages/FocusMode';
-import DsaTracker from './pages/DsaTracker';
-import AptitudeTracker from './pages/AptitudeTracker';
-import YogaTracker from './pages/YogaTracker';
-import EnglishTracker from './pages/EnglishTracker';
-import HabitTracker from './pages/HabitTracker';
-import Analytics from './pages/Analytics';
-import CalendarPage from './pages/CalendarPage';
-import Gamification from './pages/Gamification';
-import Settings from './pages/Settings';
+import { Skeleton } from './components/ui/skeleton';
+
+// Lazy-load secondary views so initial load and tab switching stay fast
+const Timetable = lazy(() => import('./pages/Timetable'));
+const FocusMode = lazy(() => import('./pages/FocusMode'));
+const DsaTracker = lazy(() => import('./pages/DsaTracker'));
+const AptitudeTracker = lazy(() => import('./pages/AptitudeTracker'));
+const YogaTracker = lazy(() => import('./pages/YogaTracker'));
+const EnglishTracker = lazy(() => import('./pages/EnglishTracker'));
+const HabitTracker = lazy(() => import('./pages/HabitTracker'));
+const Analytics = lazy(() => import('./pages/Analytics'));
+const CalendarPage = lazy(() => import('./pages/CalendarPage'));
+const Gamification = lazy(() => import('./pages/Gamification'));
+const Settings = lazy(() => import('./pages/Settings'));
+
+function PageFallback() {
+  return (
+    <div className="flex flex-col gap-5" aria-busy="true">
+      <div className="flex flex-col gap-2">
+        <Skeleton className="h-8 w-56 rounded-xl" />
+        <Skeleton className="h-4 w-80 rounded-lg" />
+      </div>
+      <div className="grid-4">
+        <Skeleton className="h-28 rounded-[22px]" />
+        <Skeleton className="h-28 rounded-[22px]" />
+        <Skeleton className="h-28 rounded-[22px]" />
+        <Skeleton className="h-28 rounded-[22px]" />
+      </div>
+      <Skeleton className="h-72 rounded-[22px]" />
+    </div>
+  );
+}
+
+const PAGE_TRANSITION = { duration: 0.16, ease: [0.22, 1, 0.36, 1] };
 
 function MainView() {
   const { state, activeTab } = useApp();
@@ -52,17 +75,17 @@ function MainView() {
   return (
     <MotionConfig reducedMotion={state.reducedMotion ? 'always' : 'user'}>
       <Layout>
-        <AnimatePresence mode="wait">
+        <Suspense fallback={<PageFallback />}>
+          {/* Instant non-blocking mount transition — zero 220ms dead-time waiting for exit */}
           <motion.div
             key={activeTab}
-            initial={{ opacity: 0, y: 12 }}
+            initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            transition={PAGE_TRANSITION}
           >
             {renderPage()}
           </motion.div>
-        </AnimatePresence>
+        </Suspense>
       </Layout>
     </MotionConfig>
   );

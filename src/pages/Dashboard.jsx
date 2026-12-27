@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { memo, useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   ResponsiveContainer,
@@ -30,12 +30,7 @@ import {
   getDayNumber,
   getTimeMinutes,
 } from '@/utils/dateUtils';
-import {
-  getDailyTaskCompletionPct,
-  getOverallMetrics,
-  getTasksForDate,
-} from '@/utils/statsUtils';
-import { getGamificationSummary } from '@/utils/gamificationUtils';
+import { getDailyTaskCompletionPct, getTasksForDate } from '@/utils/statsUtils';
 import { CheckBox, ProgressBar } from '@/components/UI';
 import {
   AnimatedCounter,
@@ -53,42 +48,97 @@ const DAY_OPTIONS = JAN_2027_DAYS.map((d) => ({
   label: formatReadableDate(d),
 }));
 
-export default function Dashboard() {
-  const { state, activeDate, setActiveDate, setActiveTab, toggleTaskComplete } = useApp();
-  const [now, setNow] = useState(new Date());
+const TOOLTIP_STYLE = {
+  background: 'var(--bg-card)',
+  border: '1px solid var(--border-color)',
+  borderRadius: 12,
+  fontSize: 13,
+  boxShadow: 'var(--shadow-md)',
+};
+
+// Isolated 1-second clock component so Dashboard charts & lists never re-render every second
+const LiveClockCard = memo(function LiveClockCard() {
+  const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
 
-  const metrics = useMemo(() => getOverallMetrics(state), [state]);
-  const gamification = useMemo(
-    () => getGamificationSummary(state, activeDate),
-    [state, activeDate]
+  return (
+    <div className="bg-[var(--bg-card)] px-5 py-4 rounded-2xl shadow-soft text-right min-w-[215px]">
+      <div className="text-[1.75rem] font-bold font-serif tabular-nums">
+        {now.toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        })}
+      </div>
+      <div className="text-sm text-[var(--text-secondary)]">
+        {now.toLocaleDateString('en-US', {
+          weekday: 'long',
+          month: 'long',
+          day: 'numeric',
+          year: 'numeric',
+        })}
+      </div>
+    </div>
   );
+});
+
+export default function Dashboard() {
+  const {
+    state,
+    overallMetrics: metrics,
+    gamificationSummary: gamification,
+    activeDate,
+    setActiveDate,
+    setActiveTab,
+    toggleTaskComplete,
+  } = useApp();
+
+  // Compute daily quote & current minute without re-rendering every second
+  const [nowMinutes, setNowMinutes] = useState(() => {
+    const d = new Date();
+    return d.getHours() * 60 + d.getMinutes();
+  });
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const d = new Date();
+      setNowMinutes(d.getHours() * 60 + d.getMinutes());
+    }, 60000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const quote = useMemo(() => {
+    const now = new Date();
+    const dayOfYear = Math.floor(
+      (now - new Date(now.getFullYear(), 0, 0)) / (1000 * 60 * 60 * 24)
+    );
+    return DAILY_QUOTES[dayOfYear % DAILY_QUOTES.length];
+  }, []);
+
   const dailyPct = useMemo(
     () => getDailyTaskCompletionPct(state, activeDate),
-    [state, activeDate]
+    [state.timetableByDate, state.defaultTimetable, activeDate]
   );
   const todayTasks = useMemo(
     () => getTasksForDate(state, activeDate),
-    [state, activeDate]
+    [state.timetableByDate, state.defaultTimetable, activeDate]
   );
   const pendingTasks = useMemo(
     () => todayTasks.filter((t) => !t.completed),
     [todayTasks]
   );
 
-  const dayOfYear = Math.floor(
-    (now - new Date(now.getFullYear(), 0, 0)) / (1000 * 60 * 60 * 24)
+  const upcomingTaskId = useMemo(
+    () =>
+      todayTasks.find(
+        (t) => !t.completed && getTimeMinutes(t.endTime || t.startTime) >= nowMinutes
+      )?.id,
+    [todayTasks, nowMinutes]
   );
-  const quote = DAILY_QUOTES[dayOfYear % DAILY_QUOTES.length];
-
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
-  const upcomingTaskId = todayTasks.find(
-    (t) => !t.completed && getTimeMinutes(t.endTime || t.startTime) >= nowMinutes
-  )?.id;
 
   const monthlyChartData = useMemo(
     () =>
@@ -104,62 +154,65 @@ export default function Dashboard() {
     [state.timetableByDate, state.defaultTimetable]
   );
 
-  const moduleCards = [
-    {
-      id: 'dsa',
-      title: 'DSA / LeetCode',
-      icon: Code2,
-      valueNum: metrics.solvedDsaCount,
-      valueSuffix: ' solved',
-      sub: `${metrics.totalDsaCount} total tracked`,
-      pct: Math.min(
-        100,
-        Math.round((metrics.solvedDsaCount / Math.max(1, state.targets.leetcodeDaily * 31)) * 100)
-      ),
-      bg: 'var(--pink-bg)',
-      color: 'var(--pink-text)',
-      bar: 'var(--pink)',
-    },
-    {
-      id: 'aptitude',
-      title: 'Aptitude',
-      icon: Calculator,
-      valueNum: metrics.aptitudeQuestions,
-      valueSuffix: ' Qs',
-      sub: `${metrics.aptitudeAccuracy}% accuracy`,
-      pct: Math.min(
-        100,
-        Math.round((metrics.aptitudeQuestions / Math.max(1, state.targets.aptitudeDaily * 31)) * 100)
-      ),
-      bg: 'var(--lavender-bg)',
-      color: 'var(--lavender-text)',
-      bar: 'var(--lavender)',
-    },
-    {
-      id: 'yoga',
-      title: 'Yoga',
-      icon: Flower2,
-      valueNum: metrics.yogaSessions,
-      valueSuffix: ' sessions',
-      sub: `${metrics.yogaMinutes} total mins`,
-      pct: Math.min(100, Math.round((metrics.yogaSessions / 31) * 100)),
-      bg: 'var(--sage-bg)',
-      color: 'var(--sage-text)',
-      bar: 'var(--sage)',
-    },
-    {
-      id: 'english',
-      title: 'English',
-      icon: BookOpen,
-      valueNum: metrics.englishSessions,
-      valueSuffix: ' sessions',
-      sub: `${metrics.englishMinutes} total mins`,
-      pct: Math.min(100, Math.round((metrics.englishSessions / 31) * 100)),
-      bg: 'var(--peach-bg)',
-      color: 'var(--peach-text)',
-      bar: 'var(--peach)',
-    },
-  ];
+  const moduleCards = useMemo(
+    () => [
+      {
+        id: 'dsa',
+        title: 'DSA / LeetCode',
+        icon: Code2,
+        valueNum: metrics.solvedDsaCount,
+        valueSuffix: ' solved',
+        sub: `${metrics.totalDsaCount} total tracked`,
+        pct: Math.min(
+          100,
+          Math.round((metrics.solvedDsaCount / Math.max(1, state.targets.leetcodeDaily * 31)) * 100)
+        ),
+        bg: 'var(--pink-bg)',
+        color: 'var(--pink-text)',
+        bar: 'var(--pink)',
+      },
+      {
+        id: 'aptitude',
+        title: 'Aptitude',
+        icon: Calculator,
+        valueNum: metrics.aptitudeQuestions,
+        valueSuffix: ' Qs',
+        sub: `${metrics.aptitudeAccuracy}% accuracy`,
+        pct: Math.min(
+          100,
+          Math.round((metrics.aptitudeQuestions / Math.max(1, state.targets.aptitudeDaily * 31)) * 100)
+        ),
+        bg: 'var(--lavender-bg)',
+        color: 'var(--lavender-text)',
+        bar: 'var(--lavender)',
+      },
+      {
+        id: 'yoga',
+        title: 'Yoga',
+        icon: Flower2,
+        valueNum: metrics.yogaSessions,
+        valueSuffix: ' sessions',
+        sub: `${metrics.yogaMinutes} total mins`,
+        pct: Math.min(100, Math.round((metrics.yogaSessions / 31) * 100)),
+        bg: 'var(--sage-bg)',
+        color: 'var(--sage-text)',
+        bar: 'var(--sage)',
+      },
+      {
+        id: 'english',
+        title: 'English',
+        icon: BookOpen,
+        valueNum: metrics.englishSessions,
+        valueSuffix: ' sessions',
+        sub: `${metrics.englishMinutes} total mins`,
+        pct: Math.min(100, Math.round((metrics.englishSessions / 31) * 100)),
+        bg: 'var(--peach-bg)',
+        color: 'var(--peach-text)',
+        bar: 'var(--peach)',
+      },
+    ],
+    [metrics, state.targets.leetcodeDaily, state.targets.aptitudeDaily]
+  );
 
   return (
     <motion.div
@@ -185,16 +238,14 @@ export default function Dashboard() {
               <span className="pill bg-[var(--bg-card)] text-[var(--text-secondary)]">
                 Planner Day: {formatReadableDate(activeDate)}
               </span>
-              <motion.button
+              <button
                 type="button"
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
                 onClick={() => setActiveTab('gamification')}
-                className="pill bg-[var(--bg-card)] text-[var(--accent-strong)] cursor-pointer"
+                className="pill bg-[var(--bg-card)] text-[var(--accent-strong)] cursor-pointer hover:opacity-90"
               >
                 <Trophy size={13} />
                 Lv.{gamification.levelInfo.level} · {gamification.totalXP} XP
-              </motion.button>
+              </button>
             </div>
 
             <div className="flex items-center gap-3">
@@ -208,53 +259,30 @@ export default function Dashboard() {
             </p>
 
             <div className="flex flex-wrap gap-2.5 mt-5">
-              <motion.button
+              <button
                 type="button"
-                whileHover={{ y: -2, scale: 1.02 }}
-                whileTap={{ scale: 0.95 }}
                 className="btn btn-primary btn-sm"
                 onClick={() => setActiveTab('focus')}
               >
                 <Timer size={15} /> Start Focus Session
-              </motion.button>
-              <motion.button
+              </button>
+              <button
                 type="button"
-                whileHover={{ y: -2, scale: 1.02 }}
-                whileTap={{ scale: 0.95 }}
                 className="btn bg-[var(--bg-card)] text-[var(--text-primary)] btn-sm shadow-soft"
                 onClick={() => setActiveTab('timetable')}
               >
                 Open Timetable <ArrowRight size={14} />
-              </motion.button>
+              </button>
             </div>
           </div>
 
-          <motion.div
-            whileHover={{ y: -2 }}
-            className="bg-[var(--bg-card)]/90 backdrop-blur-md px-5 py-4 rounded-2xl shadow-soft text-right min-w-[215px]"
-          >
-            <div className="text-[1.75rem] font-bold font-serif tabular-nums">
-              {now.toLocaleTimeString([], {
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-              })}
-            </div>
-            <div className="text-sm text-[var(--text-secondary)]">
-              {now.toLocaleDateString('en-US', {
-                weekday: 'long',
-                month: 'long',
-                day: 'numeric',
-                year: 'numeric',
-              })}
-            </div>
-          </motion.div>
+          <LiveClockCard />
         </div>
       </motion.div>
 
       {/* Animated Progress Rings & Streak KPI Strip */}
       <motion.div variants={STAGGER_ITEM} className="grid-4">
-        <motion.div whileHover={{ y: -3 }} className="card flex items-center gap-4">
+        <div className="card card-hover flex items-center gap-4">
           <ProgressRing
             value={metrics.januaryProgressPct}
             size={78}
@@ -272,15 +300,10 @@ export default function Dashboard() {
             <div className="font-serif text-lg font-semibold leading-snug">Monthly Progress</div>
             <div className="text-xs text-[var(--text-secondary)]">31-day combined avg</div>
           </div>
-        </motion.div>
+        </div>
 
-        <motion.div whileHover={{ y: -3 }} className="card flex items-center gap-4">
-          <ProgressRing
-            value={dailyPct}
-            size={78}
-            strokeWidth={8}
-            color="var(--sage)"
-          >
+        <div className="card card-hover flex items-center gap-4">
+          <ProgressRing value={dailyPct} size={78} strokeWidth={8} color="var(--sage)">
             <span className="font-serif font-bold text-base">
               <AnimatedCounter value={dailyPct} suffix="%" />
             </span>
@@ -294,9 +317,9 @@ export default function Dashboard() {
               {todayTasks.length - pendingTasks.length}/{todayTasks.length} tasks done
             </div>
           </div>
-        </motion.div>
+        </div>
 
-        <motion.div whileHover={{ y: -3 }} className="card flex items-center justify-between gap-2">
+        <div className="card card-hover flex items-center justify-between gap-2">
           <div>
             <div className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
               Current / Best Streak
@@ -311,9 +334,9 @@ export default function Dashboard() {
             <div className="text-xs text-[var(--text-secondary)] mt-0.5">50%+ daily habits</div>
           </div>
           <LottieBadge animationData={flameStreakLottie} size={58} />
-        </motion.div>
+        </div>
 
-        <motion.div whileHover={{ y: -3 }} className="card flex items-center justify-between gap-2">
+        <div className="card card-hover flex items-center justify-between gap-2">
           <div>
             <div className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
               Completed Habits
@@ -328,7 +351,7 @@ export default function Dashboard() {
           <span className="w-12 h-12 rounded-2xl bg-[var(--sage-bg)] text-[var(--sage-text)] inline-flex items-center justify-center">
             <CheckCircle2 size={22} />
           </span>
-        </motion.div>
+        </div>
       </motion.div>
 
       {/* 4 Module Progress Cards */}
@@ -336,13 +359,11 @@ export default function Dashboard() {
         {moduleCards.map((m) => {
           const Icon = m.icon;
           return (
-            <motion.button
+            <button
               key={m.id}
               type="button"
-              whileHover={{ y: -4, scale: 1.01 }}
-              whileTap={{ scale: 0.97 }}
               onClick={() => setActiveTab(m.id)}
-              className="card text-left flex flex-col gap-3 cursor-pointer"
+              className="card card-hover text-left flex flex-col gap-3 cursor-pointer"
             >
               <div className="flex justify-between items-center w-full">
                 <div
@@ -361,7 +382,7 @@ export default function Dashboard() {
                 <div className="text-xs text-[var(--text-muted)] mt-0.5">{m.sub}</div>
               </div>
               <ProgressBar value={m.pct} color={m.bar} height={8} />
-            </motion.button>
+            </button>
           );
         })}
       </motion.div>
@@ -381,7 +402,9 @@ export default function Dashboard() {
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <label className="text-xs font-semibold text-[var(--text-secondary)]">Active Day:</label>
+              <label className="text-xs font-semibold text-[var(--text-secondary)]">
+                Active Day:
+              </label>
               <MotionSelect
                 value={activeDate}
                 onChange={setActiveDate}
@@ -416,13 +439,7 @@ export default function Dashboard() {
                   axisLine={false}
                 />
                 <Tooltip
-                  contentStyle={{
-                    background: 'var(--bg-card)',
-                    border: '1px solid var(--border-color)',
-                    borderRadius: 12,
-                    fontSize: 13,
-                    boxShadow: 'var(--shadow-md)',
-                  }}
+                  contentStyle={TOOLTIP_STYLE}
                   formatter={(v) => [`${v}%`, 'Completion']}
                   labelFormatter={(l) => `Jan ${l}, 2027`}
                 />
@@ -432,7 +449,7 @@ export default function Dashboard() {
                   stroke="#E0899D"
                   strokeWidth={2.5}
                   fill="url(#dashAreaGrad)"
-                  animationDuration={850}
+                  animationDuration={350}
                 />
               </AreaChart>
             </ResponsiveContainer>
@@ -453,11 +470,9 @@ export default function Dashboard() {
 
           <div className="flex flex-col gap-2.5 flex-1">
             {gamification.missions.slice(0, 5).map((m) => (
-              <motion.button
+              <button
                 key={m.id}
                 type="button"
-                whileHover={{ x: 3 }}
-                whileTap={{ scale: 0.98 }}
                 onClick={() => setActiveTab(m.targetTab)}
                 className="text-left p-2.5 rounded-xl bg-[var(--bg-subtle)] hover:bg-[var(--accent-bg)] transition-colors flex flex-col gap-1.5 cursor-pointer"
               >
@@ -470,7 +485,7 @@ export default function Dashboard() {
                   </span>
                 </div>
                 <ProgressBar value={m.pct} color={m.done ? 'var(--sage)' : m.color} height={5} />
-              </motion.button>
+              </button>
             ))}
           </div>
         </div>
@@ -481,22 +496,20 @@ export default function Dashboard() {
         <div className="card">
           <div className="flex justify-between items-center mb-4">
             <h2 className="text-xl font-semibold">Today’s Schedule</h2>
-            <motion.button
+            <button
               type="button"
-              whileTap={{ scale: 0.95 }}
               className="btn btn-soft btn-sm"
               onClick={() => setActiveTab('timetable')}
             >
               Full Timetable <ArrowRight size={14} />
-            </motion.button>
+            </button>
           </div>
           <div className="flex flex-col gap-2 max-h-[360px] overflow-y-auto pr-1">
             {todayTasks.map((task) => {
               const isUpcoming = task.id === upcomingTaskId;
               return (
-                <motion.div
+                <div
                   key={task.id}
-                  layout="position"
                   className="flex items-center gap-3 p-3 rounded-xl transition-opacity"
                   style={{
                     background: isUpcoming ? 'var(--lavender-bg)' : 'var(--bg-subtle)',
@@ -525,7 +538,7 @@ export default function Dashboard() {
                       )}
                     </div>
                   </div>
-                </motion.div>
+                </div>
               );
             })}
           </div>
@@ -537,14 +550,10 @@ export default function Dashboard() {
             <span className="pill pill-pink">{pendingTasks.length} remaining</span>
           </div>
           {pendingTasks.length === 0 ? (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="p-8 text-center text-[var(--sage-text)] bg-[var(--sage-bg)] rounded-2xl"
-            >
+            <div className="p-8 text-center text-[var(--sage-text)] bg-[var(--sage-bg)] rounded-2xl">
               <strong>All tasks completed for {formatReadableDate(activeDate)}!</strong>
               <p className="text-sm mt-1">Amazing consistency today.</p>
-            </motion.div>
+            </div>
           ) : (
             <div className="flex flex-col gap-2 max-h-[360px] overflow-y-auto pr-1">
               {pendingTasks.map((task) => (
