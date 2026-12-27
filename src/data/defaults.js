@@ -175,10 +175,27 @@ export const DEFAULT_TARGETS = {
   englishDailyMinutes: 45,
 };
 
+export const ACCENT_THEMES = [
+  { id: 'pink', label: 'Rose Blush', swatch: '#F4A9B8', soft: '#FDE8ED', strong: '#8E354A' },
+  { id: 'lavender', label: 'Soft Lavender', swatch: '#C3B1E1', soft: '#EFEAF8', strong: '#574182' },
+  { id: 'sage', label: 'Matcha Sage', swatch: '#9EC5AB', soft: '#E6F2EA', strong: '#2E5B3E' },
+  { id: 'peach', label: 'Warm Peach', swatch: '#F7C59F', soft: '#FDF0E4', strong: '#8B4F24' },
+];
+
+export const DEFAULT_FOCUS_SETTINGS = {
+  workMins: 25,
+  breakMins: 5,
+  longBreakMins: 15,
+};
+
 export const INITIAL_STATE = {
-  version: 1,
+  version: 2,
   theme: 'light',
+  accent: 'pink',
+  reducedMotion: false,
   targets: DEFAULT_TARGETS,
+  focusSettings: DEFAULT_FOCUS_SETTINGS,
+  focusSessions: [],
   defaultTimetable: DEFAULT_TIMETABLE,
   timetableByDate: {},
   dsaProblems: [],

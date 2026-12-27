@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import {
   Plus,
   ExternalLink,
@@ -6,6 +7,7 @@ import {
   Trash2,
   Code2,
   Search,
+  Sparkles,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
@@ -15,6 +17,9 @@ import {
   DSA_STATUSES,
 } from '../data/defaults';
 import { EmptyState, Modal, ProgressBar } from '../components/UI';
+import { AnimatedCounter, LottieBadge, ProgressRing } from '@/components/MotionPrimitives';
+import { MotionSelect } from '@/components/MotionSelect';
+import { trophyCelebrateLottie } from '@/assets/lottieAnimations';
 
 const STATUS_PILL = {
   'Not Started': 'pill-neutral',
@@ -150,50 +155,111 @@ export default function DsaTracker() {
         </button>
       </div>
 
+      {/* Daily Target Achievement Banner */}
+      <AnimatePresence>
+        {dailySolved >= state.targets.leetcodeDaily && (
+          <motion.div
+            initial={{ opacity: 0, y: -10, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.97 }}
+            className="card"
+            style={{
+              background: 'linear-gradient(135deg, var(--sage-bg), var(--butter-bg))',
+              border: '1px solid var(--sage)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 14,
+              padding: '14px 20px',
+            }}
+          >
+            <LottieBadge animationData={trophyCelebrateLottie} size={52} />
+            <div>
+              <div style={{ fontWeight: 700, fontSize: '1.02rem', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Sparkles size={15} color="var(--sage-text)" /> Daily LeetCode Target Unlocked!
+              </div>
+              <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
+                You solved {dailySolved} problem(s) on {activeDate} (Target: {state.targets.leetcodeDaily}). Incredible momentum!
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Top Stats */}
       <div className="grid-4">
-        <div className="card">
-          <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>Daily Solved ({activeDate})</div>
-          <div style={{ fontSize: '1.75rem', fontWeight: 700, fontFamily: 'var(--font-serif)', margin: '4px 0' }}>
-            {dailySolved} <span style={{ fontSize: '0.95rem', color: 'var(--text-muted)' }}>/ {state.targets.leetcodeDaily}</span>
-          </div>
-          <ProgressBar
+        <motion.div whileHover={{ y: -2 }} className="card" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <ProgressRing
             value={Math.round((dailySolved / Math.max(1, state.targets.leetcodeDaily)) * 100)}
+            size={66}
+            strokeWidth={7}
             color="var(--pink)"
-            height={8}
-          />
-        </div>
+          >
+            <span style={{ fontWeight: 700, fontSize: '0.88rem' }}>
+              {dailySolved}/{state.targets.leetcodeDaily}
+            </span>
+          </ProgressRing>
+          <div>
+            <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>Daily Solved</div>
+            <div style={{ fontWeight: 700, fontFamily: 'var(--font-serif)', fontSize: '1.25rem' }}>
+              {activeDate.slice(5)}
+            </div>
+          </div>
+        </motion.div>
 
-        <div className="card">
+        <motion.div whileHover={{ y: -2 }} className="card">
           <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>January 2027 Solved</div>
           <div style={{ fontSize: '1.75rem', fontWeight: 700, fontFamily: 'var(--font-serif)', margin: '4px 0' }}>
-            {monthlySolved}
+            <AnimatedCounter value={monthlySolved} />
           </div>
           <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
             Total solved all-time: {solvedProblems.length}
           </div>
-        </div>
+        </motion.div>
 
-        <div className="card">
+        <motion.div whileHover={{ y: -2 }} className="card">
           <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: 8 }}>
             Difficulty Breakdown (Solved)
           </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
             <span className="pill pill-sage">Easy: {diffStats.Easy}</span>
-            <span className="pill pill-peach">Medium: {diffStats.Medium}</span>
+            <span className="pill pill-peach">Med: {diffStats.Medium}</span>
             <span className="pill pill-pink">Hard: {diffStats.Hard}</span>
           </div>
-        </div>
+          <div style={{ display: 'flex', height: 8, borderRadius: 999, overflow: 'hidden', background: 'var(--bg-subtle)' }}>
+            {solvedProblems.length > 0 && (
+              <>
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${(diffStats.Easy / solvedProblems.length) * 100}%` }}
+                  transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+                  style={{ background: 'var(--sage)' }}
+                />
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${(diffStats.Medium / solvedProblems.length) * 100}%` }}
+                  transition={{ duration: 0.65, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
+                  style={{ background: 'var(--peach)' }}
+                />
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${(diffStats.Hard / solvedProblems.length) * 100}%` }}
+                  transition={{ duration: 0.7, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+                  style={{ background: 'var(--pink)' }}
+                />
+              </>
+            )}
+          </div>
+        </motion.div>
 
-        <div className="card">
+        <motion.div whileHover={{ y: -2 }} className="card">
           <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>Revised Problems</div>
           <div style={{ fontSize: '1.75rem', fontWeight: 700, fontFamily: 'var(--font-serif)', margin: '4px 0' }}>
-            {state.dsaProblems.filter((p) => p.status === 'Revised').length}
+            <AnimatedCounter value={state.dsaProblems.filter((p) => p.status === 'Revised').length} />
           </div>
           <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
             Attempted: {state.dsaProblems.filter((p) => p.status === 'Attempted').length}
           </div>
-        </div>
+        </motion.div>
       </div>
 
       {/* January DSA Roadmap */}
@@ -279,39 +345,36 @@ export default function DsaTracker() {
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          <select
-            className="select"
-            style={{ width: 'auto', minWidth: 150 }}
+          <MotionSelect
             value={filterTopic}
-            onChange={(e) => setFilterTopic(e.target.value)}
-          >
-            <option value="All">All Topics</option>
-            {DSA_CATEGORIES.map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
-          <select
-            className="select"
-            style={{ width: 'auto', minWidth: 130 }}
+            onChange={setFilterTopic}
+            ariaLabel="Filter by topic"
+            style={{ minWidth: 155 }}
+            options={[
+              { value: 'All', label: 'All Topics' },
+              ...DSA_CATEGORIES.map((c) => ({ value: c, label: c })),
+            ]}
+          />
+          <MotionSelect
             value={filterDifficulty}
-            onChange={(e) => setFilterDifficulty(e.target.value)}
-          >
-            <option value="All">All Difficulties</option>
-            {DSA_DIFFICULTIES.map((d) => (
-              <option key={d} value={d}>{d}</option>
-            ))}
-          </select>
-          <select
-            className="select"
-            style={{ width: 'auto', minWidth: 135 }}
+            onChange={setFilterDifficulty}
+            ariaLabel="Filter by difficulty"
+            style={{ minWidth: 140 }}
+            options={[
+              { value: 'All', label: 'All Difficulties' },
+              ...DSA_DIFFICULTIES.map((d) => ({ value: d, label: d })),
+            ]}
+          />
+          <MotionSelect
             value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
-          >
-            <option value="All">All Statuses</option>
-            {DSA_STATUSES.map((s) => (
-              <option key={s} value={s}>{s}</option>
-            ))}
-          </select>
+            onChange={setFilterStatus}
+            ariaLabel="Filter by status"
+            style={{ minWidth: 140 }}
+            options={[
+              { value: 'All', label: 'All Statuses' },
+              ...DSA_STATUSES.map((s) => ({ value: s, label: s })),
+            ]}
+          />
         </div>
 
         {filtered.length === 0 ? (
@@ -340,8 +403,16 @@ export default function DsaTracker() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((p) => (
-                  <tr key={p.id}>
+                <AnimatePresence initial={false}>
+                  {filtered.map((p) => (
+                    <motion.tr
+                      key={p.id}
+                      layout="position"
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, x: -12 }}
+                      transition={{ duration: 0.18 }}
+                    >
                     <td style={{ fontWeight: 600, color: 'var(--text-muted)' }}>
                       {p.number || '—'}
                     </td>
@@ -394,8 +465,9 @@ export default function DsaTracker() {
                         </button>
                       </div>
                     </td>
-                  </tr>
-                ))}
+                  </motion.tr>
+                  ))}
+                </AnimatePresence>
               </tbody>
             </table>
           </div>

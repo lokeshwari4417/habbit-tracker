@@ -1,8 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import { Plus, Trash2, Calculator, Award } from 'lucide-react';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+} from 'recharts';
 import { useApp } from '../context/AppContext';
 import { APTITUDE_ROADMAP } from '../data/defaults';
-import { EmptyState, MiniBarChart, Modal, ProgressBar } from '../components/UI';
+import { EmptyState, Modal, ProgressBar } from '../components/UI';
 
 const ALL_TOPICS = APTITUDE_ROADMAP.flatMap((w) => w.topics);
 
@@ -215,7 +224,24 @@ export default function AptitudeTracker() {
               Accuracy percentage across Week 1–4 topics
             </p>
           </div>
-          <MiniBarChart data={weeklyChartData} height={175} />
+          <div style={{ width: '100%', height: 195 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={weeklyChartData} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-color)" vertical={false} />
+                <XAxis dataKey="shortLabel" tick={{ fill: 'var(--text-muted)', fontSize: 12 }} axisLine={false} tickLine={false} />
+                <YAxis domain={[0, 100]} tick={{ fill: 'var(--text-muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
+                <Tooltip
+                  contentStyle={{
+                    background: 'var(--bg-card)',
+                    border: '1px solid var(--border-color)',
+                    borderRadius: 12,
+                  }}
+                  formatter={(v) => [`${v}%`, 'Accuracy']}
+                />
+                <Bar dataKey="value" fill="#C3B1E1" radius={[10, 10, 4, 4]} animationDuration={750} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
         </div>
       </div>
 

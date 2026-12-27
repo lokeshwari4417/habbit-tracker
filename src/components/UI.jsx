@@ -1,99 +1,85 @@
 import React from 'react';
-import { Check, X } from 'lucide-react';
+import { motion } from 'motion/react';
+import { Check } from 'lucide-react';
+import { Progress } from '@/components/ui/progress';
+import { ShadcnDialog } from '@/components/ui/dialog';
+import { LottieBadge } from '@/components/MotionPrimitives';
+import { sparkleBloomLottie } from '@/assets/lottieAnimations';
 
-export function ProgressBar({ value = 0, color = 'var(--pink)', height = 10 }) {
-  const clamped = Math.max(0, Math.min(100, value));
-  return (
-    <div className="progress-track" style={{ height }}>
-      <div
-        className="progress-fill"
-        style={{ width: `${clamped}%`, backgroundColor: color }}
-      />
-    </div>
-  );
+export function ProgressBar({ value = 0, color = 'var(--accent-pastel)', height = 10 }) {
+  return <Progress value={value} color={color} height={height} />;
 }
 
 export function CheckBox({ checked, onClick, label, color }) {
   return (
-    <button
+    <motion.button
       type="button"
       onClick={onClick}
+      whileTap={{ scale: 0.82 }}
+      whileHover={{ scale: 1.08 }}
       aria-label={label || 'Toggle completion'}
       className={`check-btn ${checked ? 'checked' : ''}`}
       style={
         checked && color
-          ? { backgroundColor: color, borderColor: color }
+          ? {
+              backgroundColor: color,
+              borderColor: color,
+              boxShadow: `0 3px 10px color-mix(in srgb, ${color} 55%, transparent)`,
+            }
           : undefined
       }
     >
-      {checked && <Check size={14} strokeWidth={3} />}
-    </button>
+      {checked && (
+        <motion.span
+          initial={{ scale: 0, rotate: -25 }}
+          animate={{ scale: 1, rotate: 0 }}
+          transition={{ type: 'spring', stiffness: 520, damping: 22 }}
+          className="inline-flex"
+        >
+          <Check size={14} strokeWidth={3} />
+        </motion.span>
+      )}
+    </motion.button>
   );
 }
 
-export function EmptyState({ icon: Icon, title, description, action }) {
+export function EmptyState({ icon: Icon, title, description, action, lottie }) {
   return (
-    <div
-      style={{
-        textAlign: 'center',
-        padding: '38px 20px',
-        background: 'var(--bg-subtle)',
-        borderRadius: 'var(--radius-md)',
-        border: '1px dashed var(--border-color)',
-      }}
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.35 }}
+      className="text-center py-9 px-5 rounded-2xl border border-dashed border-[var(--border-color)] bg-[var(--bg-subtle)]"
     >
-      {Icon && (
-        <div
-          style={{
-            width: 48,
-            height: 48,
-            borderRadius: 14,
-            background: 'var(--bg-card)',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            marginBottom: 12,
-            color: 'var(--text-secondary)',
-          }}
-        >
-          <Icon size={22} />
-        </div>
-      )}
-      <h4 style={{ fontSize: '1.05rem', marginBottom: 4 }}>{title}</h4>
-      <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', maxWidth: 380, margin: '0 auto' }}>
+      <div className="flex justify-center mb-2">
+        {lottie ? (
+          <LottieBadge animationData={sparkleBloomLottie} size={64} />
+        ) : Icon ? (
+          <div className="w-12 h-12 rounded-2xl bg-[var(--bg-card)] inline-flex items-center justify-center text-[var(--text-secondary)] shadow-soft">
+            <Icon size={22} />
+          </div>
+        ) : null}
+      </div>
+      <h4 className="font-serif text-lg font-semibold mb-1">{title}</h4>
+      <p className="text-[var(--text-secondary)] text-sm max-w-sm mx-auto">
         {description}
       </p>
-      {action && <div style={{ marginTop: 16 }}>{action}</div>}
-    </div>
+      {action && <div className="mt-4">{action}</div>}
+    </motion.div>
   );
 }
 
 export function Modal({ open, onClose, title, children }) {
-  if (!open) return null;
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            marginBottom: 18,
-          }}
-        >
-          <h3 style={{ fontSize: '1.25rem' }}>{title}</h3>
-          <button
-            type="button"
-            className="btn btn-soft btn-sm"
-            onClick={onClose}
-            aria-label="Close modal"
-          >
-            <X size={16} />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
+    <ShadcnDialog
+      open={open}
+      onOpenChange={(isOpen) => {
+        if (!isOpen) onClose?.();
+      }}
+      title={title}
+    >
+      {children}
+    </ShadcnDialog>
   );
 }
 
@@ -102,16 +88,10 @@ export function MiniBarChart({ data, height = 160, barColor = 'var(--lavender)' 
   const maxVal = Math.max(100, ...data.map((d) => d.value));
 
   return (
-    <div style={{ width: '100%' }}>
+    <div className="w-full">
       <div
-        style={{
-          display: 'flex',
-          alignItems: 'flex-end',
-          gap: data.length > 15 ? 4 : 10,
-          height,
-          paddingTop: 14,
-          borderBottom: '1px solid var(--border-color)',
-        }}
+        className="flex items-end pt-3 border-b border-[var(--border-color)]"
+        style={{ gap: data.length > 15 ? 4 : 10, height }}
       >
         {data.map((item, idx) => {
           const pct = Math.round((item.value / maxVal) * 100);
@@ -119,23 +99,17 @@ export function MiniBarChart({ data, height = 160, barColor = 'var(--lavender)' 
             <div
               key={idx}
               title={`${item.label}: ${item.displayValue ?? item.value}`}
-              style={{
-                flex: 1,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                height: '100%',
-                justifyContent: 'flex-end',
-              }}
+              className="flex-1 flex flex-col items-center h-full justify-end"
             >
-              <div
+              <motion.div
+                initial={{ height: 0 }}
+                animate={{ height: `${Math.max(4, pct)}%` }}
+                transition={{ duration: 0.55, delay: Math.min(idx * 0.015, 0.3), ease: [0.22, 1, 0.36, 1] }}
                 style={{
                   width: '100%',
                   maxWidth: 32,
-                  height: `${Math.max(4, pct)}%`,
                   background: item.color || barColor,
                   borderRadius: '8px 8px 3px 3px',
-                  transition: 'height 0.35s ease',
                   opacity: item.value === 0 ? 0.25 : 0.92,
                 }}
               />
@@ -143,25 +117,12 @@ export function MiniBarChart({ data, height = 160, barColor = 'var(--lavender)' 
           );
         })}
       </div>
-      <div
-        style={{
-          display: 'flex',
-          gap: data.length > 15 ? 4 : 10,
-          marginTop: 6,
-        }}
-      >
+      <div className="flex mt-1.5" style={{ gap: data.length > 15 ? 4 : 10 }}>
         {data.map((item, idx) => (
           <div
             key={idx}
-            style={{
-              flex: 1,
-              textAlign: 'center',
-              fontSize: data.length > 15 ? '0.68rem' : '0.76rem',
-              color: 'var(--text-muted)',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
+            className="flex-1 text-center text-[var(--text-muted)] truncate"
+            style={{ fontSize: data.length > 15 ? '0.68rem' : '0.76rem' }}
           >
             {item.shortLabel ?? item.label}
           </div>

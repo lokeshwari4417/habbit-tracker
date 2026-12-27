@@ -16,6 +16,7 @@ import {
 } from '../utils/dateUtils';
 import { getDailyTaskCompletionPct, getTasksForDate } from '../utils/statsUtils';
 import { CheckBox, Modal, ProgressBar } from '../components/UI';
+import { MotionSelect } from '@/components/MotionSelect';
 
 const CATEGORIES = ['DSA', 'Aptitude', 'Yoga', 'English', 'Routine', 'Break', 'Personal'];
 
@@ -146,18 +147,16 @@ export default function Timetable() {
             >
               <ChevronLeft size={16} />
             </button>
-            <select
-              className="select"
-              style={{ width: 'auto', fontWeight: 600 }}
+            <MotionSelect
               value={activeDate}
-              onChange={(e) => setActiveDate(e.target.value)}
-            >
-              {JAN_2027_DAYS.map((d) => (
-                <option key={d} value={d}>
-                  {formatReadableDate(d)}
-                </option>
-              ))}
-            </select>
+              onChange={setActiveDate}
+              ariaLabel="Select timetable date"
+              style={{ minWidth: 185 }}
+              options={JAN_2027_DAYS.map((d) => ({
+                value: d,
+                label: formatReadableDate(d),
+              }))}
+            />
             <button
               type="button"
               className="btn btn-soft btn-sm"

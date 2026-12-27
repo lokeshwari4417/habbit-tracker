@@ -1,9 +1,11 @@
 import React from 'react';
-import { Flame, Flower2, Clock } from 'lucide-react';
+import { Flower2, Clock } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { YOGA_ACTIVITIES } from '../data/defaults';
 import { JAN_2027_DAYS, formatReadableDate, getDayNumber } from '../utils/dateUtils';
 import { CheckBox, ProgressBar } from '../components/UI';
+import { AnimatedCounter, LottieBadge, ProgressRing } from '@/components/MotionPrimitives';
+import { flameStreakLottie, zenBreathLottie } from '@/assets/lottieAnimations';
 
 export default function YogaTracker() {
   const { state, activeDate, setActiveDate, updateYogaLog } = useApp();
@@ -99,34 +101,44 @@ export default function YogaTracker() {
 
       {/* Stats */}
       <div className="grid-3">
-        <div className="card">
-          <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>Monthly Total Minutes</div>
-          <div style={{ fontSize: '1.8rem', fontWeight: 700, fontFamily: 'var(--font-serif)', margin: '4px 0' }}>
-            {totalMinutes} mins
+        <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div>
+            <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>Monthly Total Minutes</div>
+            <div style={{ fontSize: '1.8rem', fontWeight: 700, fontFamily: 'var(--font-serif)', margin: '4px 0' }}>
+              <AnimatedCounter value={totalMinutes} suffix=" mins" />
+            </div>
+            <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+              {completedDays} / 31 days practiced
+            </div>
           </div>
-          <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-            {completedDays} / 31 days practiced
-          </div>
+          <LottieBadge animationData={zenBreathLottie} size={58} />
         </div>
 
-        <div className="card">
-          <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>Yoga Streak</div>
-          <div style={{ fontSize: '1.8rem', fontWeight: 700, fontFamily: 'var(--font-serif)', margin: '4px 0', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Flame size={22} color="var(--peach-text)" /> {currentStreak} days
+        <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div>
+            <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>Yoga Streak</div>
+            <div style={{ fontSize: '1.8rem', fontWeight: 700, fontFamily: 'var(--font-serif)', margin: '4px 0' }}>
+              <AnimatedCounter value={currentStreak} suffix=" days" />
+            </div>
+            <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+              Best streak: {bestStreak} days
+            </div>
           </div>
-          <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-            Best streak: {bestStreak} days
-          </div>
+          <LottieBadge animationData={flameStreakLottie} size={52} />
         </div>
 
-        <div className="card">
-          <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-            Today ({formatReadableDate(activeDate).split(',')[0]})
+        <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+          <ProgressRing value={dailyPct} size={68} strokeWidth={7} color="var(--sage)">
+            <span style={{ fontWeight: 700, fontSize: '0.85rem' }}>{dailyPct}%</span>
+          </ProgressRing>
+          <div>
+            <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+              Today ({formatReadableDate(activeDate).split(',')[0]})
+            </div>
+            <div style={{ fontSize: '1.6rem', fontWeight: 700, fontFamily: 'var(--font-serif)' }}>
+              {dayLog.actualMinutes || 0} / {target}m
+            </div>
           </div>
-          <div style={{ fontSize: '1.8rem', fontWeight: 700, fontFamily: 'var(--font-serif)', margin: '4px 0' }}>
-            {dayLog.actualMinutes || 0} / {target}m
-          </div>
-          <ProgressBar value={dailyPct} color="var(--sage)" />
         </div>
       </div>
 

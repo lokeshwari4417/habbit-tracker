@@ -1,6 +1,7 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { INITIAL_STATE, STORAGE_KEY } from '../data/defaults';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { DEFAULT_FOCUS_SETTINGS, INITIAL_STATE, STORAGE_KEY } from '../data/defaults';
 import { getDefaultActiveDate, formatRangeDisplay } from '../utils/dateUtils';
+import { fireCelebrationConfetti, fireGrandCelebration } from '../utils/confetti';
 
 const AppContext = createContext(null);
 
@@ -13,6 +14,10 @@ function loadState() {
       ...INITIAL_STATE,
       ...parsed,
       targets: { ...INITIAL_STATE.targets, ...(parsed.targets || {}) },
+      focusSettings: { ...DEFAULT_FOCUS_SETTINGS, ...(parsed.focusSettings || {}) },
+      focusSessions: Array.isArray(parsed.focusSessions) ? parsed.focusSessions : [],
+      accent: parsed.accent || 'pink',
+      reducedMotion: Boolean(parsed.reducedMotion),
     };
   } catch {
     return INITIAL_STATE;
@@ -23,6 +28,15 @@ export function AppProvider({ children }) {
   const [state, setState] = useState(loadState);
   const [activeDate, setActiveDate] = useState(getDefaultActiveDate);
   const [activeTab, setActiveTab] = useState('dashboard');
+  const [toast, setToast] = useState(null);
+
+  const showToast = useCallback((message, sub = '', type = 'celebration') => {
+    const id = Date.now() + Math.random();
+    setToast({ id, message, sub, type });
+    setTimeout(() => {
+      setToast((prev) => (prev && prev.id === id ? null : prev));
+    }, 3600);
+  }, []);
 
   useEffect(() => {
     try {
@@ -36,11 +50,31 @@ export function AppProvider({ children }) {
     document.documentElement.setAttribute('data-theme', state.theme || 'light');
   }, [state.theme]);
 
+  useEffect(() => {
+    document.documentElement.setAttribute('data-accent', state.accent || 'pink');
+  }, [state.accent]);
+
+  useEffect(() => {
+    const sysReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    document.documentElement.setAttribute(
+      'data-reduced-motion',
+      state.reducedMotion || sysReduced ? 'true' : 'false'
+    );
+  }, [state.reducedMotion]);
+
   const toggleTheme = () => {
     setState((prev) => ({
       ...prev,
       theme: prev.theme === 'dark' ? 'light' : 'dark',
     }));
+  };
+
+  const setAccent = (accent) => {
+    setState((prev) => ({ ...prev, accent }));
+  };
+
+  const setReducedMotion = (reducedMotion) => {
+    setState((prev) => ({ ...prev, reducedMotion: Boolean(reducedMotion) }));
   };
 
   // --- Timetable Actions ---
@@ -51,9 +85,17 @@ export function AppProvider({ children }) {
 
   const toggleTaskComplete = (dateStr, taskId) => {
     setState((prev) => {
-      const tasks = ensureDayTasks(prev, dateStr).map((t) =>
+      const currentTasks = ensureDayTasks(prev, dateStr);
+      const target = currentTasks.find((t) => t.id === taskId);
+      const tasks = currentTasks.map((t) =>
         t.id === taskId ? { ...t, completed: !t.completed } : t
       );
+      if (target && !target.completed && tasks.every((t) => t.completed)) {
+        setTimeout(() => {
+          fireGrandCelebration();
+          showToast('All timetable tasks completed!', 'Amazing consistency today (+10 XP)');
+        }, 60);
+      }
       return {
         ...prev,
         timetableByDate: { ...prev.timetableByDate, [dateStr]: tasks },
@@ -126,25 +168,47 @@ export function AppProvider({ children }) {
 
   // --- DSA Actions ---
   const addDsaProblem = (problem) => {
-    setState((prev) => ({
-      ...prev,
-      dsaProblems: [
-        {
-          id: `dsa-${Date.now()}`,
-          ...problem,
-        },
-        ...prev.dsaProblems,
-      ],
-    }));
+    setState((prev) => {
+      const nextProblems = [{ id: `dsa-${Date.now()}`, ...problem }, ...prev.dsaProblems];
+      const isSolvedNow = problem.status === 'Solved' || problem.status === 'Revised';
+      if (isSolvedNow) {
+        const solvedToday = nextProblems.filter(
+          (p) => p.dateSolved === problem.dateSolved && (p.status === 'Solved' || p.status === 'Revised')
+        ).length;
+        if (solvedToday === Number(prev.targets.leetcodeDaily)) {
+          setTimeout(() => {
+            fireGrandCelebration();
+            showToast('Daily DSA Target Reached!', `${solvedToday} problems solved today!`);
+          }, 80);
+        } else {
+          setTimeout(() => {
+            fireCelebrationConfetti({ particleCount: 45 });
+            showToast('Problem logged!', `+${problem.status === 'Revised' ? 75 : 50} XP earned`);
+          }, 80);
+        }
+      }
+      return { ...prev, dsaProblems: nextProblems };
+    });
   };
 
   const updateDsaProblem = (id, updates) => {
-    setState((prev) => ({
-      ...prev,
-      dsaProblems: prev.dsaProblems.map((p) =>
+    setState((prev) => {
+      const old = prev.dsaProblems.find((p) => p.id === id);
+      const nextProblems = prev.dsaProblems.map((p) =>
         p.id === id ? { ...p, ...updates } : p
-      ),
-    }));
+      );
+      if (
+        old &&
+        old.status !== updates.status &&
+        (updates.status === 'Solved' || updates.status === 'Revised')
+      ) {
+        setTimeout(() => {
+          fireCelebrationConfetti({ particleCount: 45 });
+          showToast(`Marked as ${updates.status}!`, 'Keep up the DSA momentum');
+        }, 80);
+      }
+      return { ...prev, dsaProblems: nextProblems };
+    });
   };
 
   const deleteDsaProblem = (id) => {
@@ -160,6 +224,7 @@ export function AppProvider({ children }) {
       ...prev,
       aptitudeLogs: [{ id: `apt-${Date.now()}`, ...log }, ...prev.aptitudeLogs],
     }));
+    showToast('Aptitude practice saved!', `${log.correct}/${log.totalQuestions} correct`);
   };
 
   const deleteAptitudeLog = (id) => {
@@ -174,6 +239,8 @@ export function AppProvider({ children }) {
       ...prev,
       aptitudeMocks: [{ id: `mock-${Date.now()}`, ...mock }, ...prev.aptitudeMocks],
     }));
+    fireCelebrationConfetti({ particleCount: 55 });
+    showToast('Mock test recorded!', '+60 XP earned');
   };
 
   const deleteAptitudeMock = (id) => {
@@ -198,6 +265,18 @@ export function AppProvider({ children }) {
         actualMinutes: 0,
         notes: '',
       };
+      const nextActivities = {
+        ...existing.activities,
+        ...(updates.activities || {}),
+      };
+      const wasAllDone = Object.values(existing.activities).every(Boolean);
+      const isNowAllDone = Object.values(nextActivities).every(Boolean);
+      if (!wasAllDone && isNowAllDone) {
+        setTimeout(() => {
+          fireCelebrationConfetti({ particleCount: 65, colors: ['#9EC5AB', '#C3B1E1', '#F7C59F'] });
+          showToast('Daily Yoga complete!', 'Peaceful mind, strong body (+30 XP)');
+        }, 60);
+      }
       return {
         ...prev,
         yogaLogs: {
@@ -205,10 +284,7 @@ export function AppProvider({ children }) {
           [dateStr]: {
             ...existing,
             ...updates,
-            activities: {
-              ...existing.activities,
-              ...(updates.activities || {}),
-            },
+            activities: nextActivities,
           },
         },
       };
@@ -225,6 +301,18 @@ export function AppProvider({ children }) {
         speakingTopic: '',
         confidence: 3,
       };
+      const nextActivities = {
+        ...existing.activities,
+        ...(updates.activities || {}),
+      };
+      const wasAllDone = Object.values(existing.activities).every(Boolean);
+      const isNowAllDone = Object.values(nextActivities).every(Boolean);
+      if (!wasAllDone && isNowAllDone) {
+        setTimeout(() => {
+          fireCelebrationConfetti({ particleCount: 65, colors: ['#F7C59F', '#F4A9B8', '#EED68A'] });
+          showToast('Daily English practice complete!', 'Fluency grows every day (+30 XP)');
+        }, 60);
+      }
       return {
         ...prev,
         englishLogs: {
@@ -232,10 +320,7 @@ export function AppProvider({ children }) {
           [dateStr]: {
             ...existing,
             ...updates,
-            activities: {
-              ...existing.activities,
-              ...(updates.activities || {}),
-            },
+            activities: nextActivities,
           },
         },
       };
@@ -247,6 +332,7 @@ export function AppProvider({ children }) {
       ...prev,
       vocabWords: [{ id: `voc-${Date.now()}`, ...entry }, ...prev.vocabWords],
     }));
+    showToast('Vocabulary saved!', '+10 XP earned');
   };
 
   const deleteVocabWord = (id) => {
@@ -261,6 +347,7 @@ export function AppProvider({ children }) {
       ...prev,
       englishJournal: [{ id: `jrn-${Date.now()}`, ...entry }, ...prev.englishJournal],
     }));
+    showToast('Journal entry saved!', '+20 XP earned');
   };
 
   const deleteJournalEntry = (id) => {
@@ -274,11 +361,24 @@ export function AppProvider({ children }) {
   const toggleHabitCompletion = (dateStr, habitId) => {
     setState((prev) => {
       const dayMap = prev.habitCompletions[dateStr] || {};
+      const nextVal = !dayMap[habitId];
+      const nextDayMap = { ...dayMap, [habitId]: nextVal };
+
+      if (nextVal && prev.habits.length > 0) {
+        const allDone = prev.habits.every((h) => nextDayMap[h.id]);
+        if (allDone) {
+          setTimeout(() => {
+            fireGrandCelebration();
+            showToast('All Daily Habits Completed!', `You crushed ${dateStr}! Keep the flame alive.`);
+          }, 60);
+        }
+      }
+
       return {
         ...prev,
         habitCompletions: {
           ...prev.habitCompletions,
-          [dateStr]: { ...dayMap, [habitId]: !dayMap[habitId] },
+          [dateStr]: nextDayMap,
         },
       };
     });
@@ -308,6 +408,33 @@ export function AppProvider({ children }) {
     }));
   };
 
+  // --- Focus / Pomodoro Actions ---
+  const addFocusSession = (session) => {
+    setState((prev) => ({
+      ...prev,
+      focusSessions: [
+        { id: `foc-${Date.now()}`, ...session },
+        ...(prev.focusSessions || []),
+      ],
+    }));
+    fireGrandCelebration();
+    showToast('Focus session complete!', `+40 XP · ${session.durationMinutes} min deep work logged`);
+  };
+
+  const updateFocusSettings = (settings) => {
+    setState((prev) => ({
+      ...prev,
+      focusSettings: { ...prev.focusSettings, ...settings },
+    }));
+  };
+
+  const deleteFocusSession = (id) => {
+    setState((prev) => ({
+      ...prev,
+      focusSessions: (prev.focusSessions || []).filter((f) => f.id !== id),
+    }));
+  };
+
   // --- Settings / Backup ---
   const updateTargets = (newTargets) => {
     setState((prev) => ({
@@ -324,6 +451,15 @@ export function AppProvider({ children }) {
       ...INITIAL_STATE,
       ...importedData,
       targets: { ...INITIAL_STATE.targets, ...(importedData.targets || {}) },
+      focusSettings: {
+        ...DEFAULT_FOCUS_SETTINGS,
+        ...(importedData.focusSettings || {}),
+      },
+      focusSessions: Array.isArray(importedData.focusSessions)
+        ? importedData.focusSessions
+        : [],
+      accent: importedData.accent || 'pink',
+      reducedMotion: Boolean(importedData.reducedMotion),
     });
   };
 
@@ -340,7 +476,12 @@ export function AppProvider({ children }) {
         setActiveDate,
         activeTab,
         setActiveTab,
+        toast,
+        dismissToast: () => setToast(null),
+        showToast,
         toggleTheme,
+        setAccent,
+        setReducedMotion,
         toggleTaskComplete,
         addTaskToDate,
         updateTaskOnDate,
@@ -364,6 +505,9 @@ export function AppProvider({ children }) {
         addHabit,
         updateHabit,
         deleteHabit,
+        addFocusSession,
+        updateFocusSettings,
+        deleteFocusSession,
         updateTargets,
         importState,
         resetAllData,

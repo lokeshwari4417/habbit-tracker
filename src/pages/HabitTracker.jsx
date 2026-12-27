@@ -1,23 +1,30 @@
 import React, { useState } from 'react';
-import { Plus, Pencil, Trash2, Flame, Trophy, CheckSquare } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { Plus, Pencil, Trash2, Trophy, CheckSquare, Sparkles } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { PASTEL_COLORS } from '../data/defaults';
-import { JAN_2027_DAYS, getDayNumber } from '../utils/dateUtils';
+import { JAN_2027_DAYS, formatReadableDate, getDayNumber } from '../utils/dateUtils';
 import {
   getHabitStreaks,
   getSingleHabitStreaks,
   getTotalCompletedHabits,
 } from '../utils/statsUtils';
 import { CheckBox, EmptyState, Modal, ProgressBar } from '../components/UI';
+import { AnimatedCounter, LottieBadge } from '@/components/MotionPrimitives';
+import { flameStreakLottie, trophyCelebrateLottie } from '@/assets/lottieAnimations';
 
 export default function HabitTracker() {
-  const { state, toggleHabitCompletion, addHabit, updateHabit, deleteHabit } = useApp();
+  const { state, activeDate, toggleHabitCompletion, addHabit, updateHabit, deleteHabit } = useApp();
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingHabit, setEditingHabit] = useState(null);
   const [habitName, setHabitName] = useState('');
   const [habitColor, setHabitColor] = useState('pink');
   const [formError, setFormError] = useState('');
+
+  const allDoneToday =
+    state.habits.length > 0 &&
+    state.habits.every((h) => state.habitCompletions[activeDate]?.[h.id]);
 
   const streaks = getHabitStreaks(state);
   const totalCompleted = getTotalCompletedHabits(state);
@@ -72,39 +79,76 @@ export default function HabitTracker() {
         </button>
       </div>
 
+      {/* Celebration Banner when all daily habits completed */}
+      <AnimatePresence>
+        {allDoneToday && (
+          <motion.div
+            initial={{ opacity: 0, y: -12, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -8, scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 24 }}
+            className="card"
+            style={{
+              background: 'linear-gradient(135deg, var(--sage-bg), var(--pink-bg), var(--butter-bg))',
+              border: '1px solid var(--sage)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 14,
+              padding: '14px 20px',
+            }}
+          >
+            <LottieBadge animationData={trophyCelebrateLottie} size={52} />
+            <div>
+              <div style={{ fontWeight: 700, fontSize: '1.05rem', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Sparkles size={16} color="var(--sage-text)" /> All Daily Habits Completed!
+              </div>
+              <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
+                You checked off every single habit for {formatReadableDate(activeDate)}. Keep your streak glowing!
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Stats */}
       <div className="grid-4">
-        <div className="card">
+        <motion.div whileHover={{ y: -2 }} className="card">
           <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>Monthly Completion</div>
           <div style={{ fontSize: '1.75rem', fontWeight: 700, fontFamily: 'var(--font-serif)', margin: '4px 0' }}>
-            {monthlyPct}%
+            <AnimatedCounter value={monthlyPct} suffix="%" />
           </div>
           <ProgressBar value={monthlyPct} color="var(--pink)" />
-        </div>
+        </motion.div>
 
-        <div className="card">
+        <motion.div whileHover={{ y: -2 }} className="card">
           <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>Completed / Missed</div>
           <div style={{ fontSize: '1.75rem', fontWeight: 700, fontFamily: 'var(--font-serif)', margin: '4px 0' }}>
-            {totalCompleted} <span style={{ fontSize: '0.95rem', color: 'var(--text-muted)' }}>/ {totalMissed}</span>
+            <AnimatedCounter value={totalCompleted} />{' '}
+            <span style={{ fontSize: '0.95rem', color: 'var(--text-muted)' }}>/ {totalMissed}</span>
           </div>
           <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Out of {totalPossible} slots</div>
-        </div>
+        </motion.div>
 
-        <div className="card">
-          <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>Current Streak</div>
-          <div style={{ fontSize: '1.75rem', fontWeight: 700, fontFamily: 'var(--font-serif)', margin: '4px 0', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Flame size={20} color="var(--peach-text)" /> {streaks.current} days
+        <motion.div whileHover={{ y: -2 }} className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div>
+            <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>Current Streak</div>
+            <div style={{ fontSize: '1.75rem', fontWeight: 700, fontFamily: 'var(--font-serif)', margin: '4px 0' }}>
+              <AnimatedCounter value={streaks.current} suffix=" days" />
+            </div>
+            <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>50%+ daily habits</div>
           </div>
-          <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>50%+ daily habits</div>
-        </div>
+          <LottieBadge animationData={flameStreakLottie} size={52} />
+        </motion.div>
 
-        <div className="card">
+        <motion.div whileHover={{ y: -2 }} className="card">
           <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>Longest Streak</div>
           <div style={{ fontSize: '1.75rem', fontWeight: 700, fontFamily: 'var(--font-serif)', margin: '4px 0', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Trophy size={20} color="var(--butter-text)" /> {streaks.best} days
+            <Trophy size={20} color="var(--butter-text)" /> <AnimatedCounter value={streaks.best} suffix=" days" />
           </div>
-          <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>January 2027 record</div>
-        </div>
+          <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
+            <Sparkles size={12} /> Complete all daily for confetti!
+          </div>
+        </motion.div>
       </div>
 
       {/* 31-Day Habit Grid */}
